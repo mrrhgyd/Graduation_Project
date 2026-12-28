@@ -50,7 +50,9 @@ void create_screen_navigation_screen() {
             }
         }
         {
+            // history
             lv_obj_t *obj = lv_btn_create(parent_obj);
+            objects.history = obj;
             lv_obj_set_pos(obj, 0, 84);
             lv_obj_set_size(obj, 240, 50);
             lv_obj_set_style_bg_opa(obj, 0, LV_PART_MAIN | LV_STATE_DEFAULT);
@@ -61,7 +63,7 @@ void create_screen_navigation_screen() {
                     lv_obj_set_pos(obj, 0, 0);
                     lv_obj_set_size(obj, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
                     lv_obj_set_style_align(obj, LV_ALIGN_CENTER, LV_PART_MAIN | LV_STATE_DEFAULT);
-                    lv_label_set_text_static(obj, "Button");
+                    lv_label_set_text_static(obj, "history");
                 }
             }
         }
@@ -159,13 +161,27 @@ void create_screen_main_screen() {
 void tick_screen_main_screen() {
 }
 
+void create_screen_history_current() {
+    lv_obj_t *obj = lv_obj_create(0);
+    objects.history_current = obj;
+    lv_obj_set_pos(obj, 0, 0);
+    lv_obj_set_size(obj, 240, 320);
+    lv_obj_set_style_bg_color(obj, lv_color_hex(0x000000), LV_PART_MAIN | LV_STATE_DEFAULT);
+    
+    tick_screen_history_current();
+}
+
+void tick_screen_history_current() {
+}
+
 typedef void (*tick_screen_func_t)();
 tick_screen_func_t tick_screen_funcs[] = {
     tick_screen_navigation_screen,
     tick_screen_main_screen,
+    tick_screen_history_current,
 };
 void tick_screen(int screen_index) {
-    if (screen_index >= 0 && screen_index < 2) {
+    if (screen_index >= 0 && screen_index < 3) {
         tick_screen_funcs[screen_index]();
     }
 }
@@ -264,4 +280,5 @@ void create_screens() {
     // Create screens
     create_screen_navigation_screen();
     create_screen_main_screen();
+    create_screen_history_current();
 }

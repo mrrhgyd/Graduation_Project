@@ -52,7 +52,7 @@ void bsp_update_time(void)
     #include "business.hpp"
     extern "C" void disp_flush(lv_disp_drv_t *drv, const lv_area_t *area, lv_color_t *color_map);
     extern "C" void touchpad_read(lv_indev_drv_t *indev_drv, lv_indev_data_t *data);
-    extern "C" void bsp_lcd_ili9341_init(void);
+    extern "C" void bsp_lcd_st7789_init();
     extern "C" void bsp_touch_ft6336_init(void);
     extern "C" void bsp_wifi_sntp_init(void);
     extern "C" void bsp_update_time(void);
@@ -65,19 +65,21 @@ void bsp_update_time(void)
     static const char* TAG = "Main";
     
     // ============ Core 1 (PRO_CPU) 任务：电压电流采集 + 蓝牙下发 ============
-    // static void Collection(void *pvParameters) {
-    //     ESP_LOGI(TAG, "========================================");
-    //     ESP_LOGI(TAG, "Core 1 (PRO_CPU) 启动: 电压电流采集 任务");
-    //     ESP_LOGI(TAG, "任务核心: PRO_CPU (Core 1)");
-    //     ESP_LOGI(TAG, "频率: 20Hz (50ms)");
-    //     ESP_LOGI(TAG, "========================================");
-        
-    //     // 主控制循环
-    //     while(1) {
-    //         ina226::GetInstance().CollectionTask();
-    //         vTaskDelay(pdMS_TO_TICKS(20));
-    //     }
-    // }
+    static void Collection(void *pvParameters) {
+        ESP_LOGI(TAG, "========================================");
+        ESP_LOGI(TAG, "Core 1 (PRO_CPU) 启动: 电压电流采集 任务");
+        ESP_LOGI(TAG, "任务核心: PRO_CPU (Core 1)");
+        ESP_LOGI(TAG, "频率: 20Hz (50ms)");
+        ESP_LOGI(TAG, "========================================");
+        TickType_t LastTime=xTaskGetTickCount();
+
+        // 主控制循环
+        while(1) {
+            ina226::GetInstance().CollectionTask();
+            vTaskDelayUntil(&LastTime,pdMS_TO_TICKS(50));
+            // vTaskDelay(pdMS_TO_TICKS(50));
+        }
+    }
     
 
     //============= Core 0 任务：UI界面渲染绘制
@@ -172,10 +174,10 @@ extern "C" void app_main(void)
     ESP_ERROR_CHECK(ret);
      
     lv_init();
-    bsp_lcd_ili9341_init();
-    // bsp_touch_ft6336_init();
+    bsp_lcd_st7789_init();
+    bsp_touch_ft6336_init();
     bsp_wifi_sntp_init();
-    // ina226::GetInstance().bsp_ina226_init();
+    ina226::GetInstance().bsp_ina226_init();
 
     //显示缓冲区设置
     static lv_disp_draw_buf_t disp_buf;
@@ -243,18 +245,18 @@ extern "C" void app_main(void)
     ui_init();
     printf("[SYSTEM] enter big lop daemon\n");
     
-    // ============ 创建 Core 1 任务 (PRO_CPU) ============
-    // 优先级 5 (高于 UI)，运行 Pure Pursuit 高频控制
-    // ESP_LOGI(TAG, "创建 Core 1 (PRO_CPU) 任务: Pure Pursuit");
-    // xTaskCreatePinnedToCore(
-    //     Collection ,       //任务函数
-    //     "Collection" ,         //任务名称
-    //     8192,                   //栈大小（8kb）
-    //     NULL,                   //参数：不需要，任务内部使用 g_pure_pursuit_ptr
-    //     5,                      //优先级（5）
-    //     NULL,                   //任务句柄
-    //     1                       //核心：PRO_CPU(Core 1)
-    // );
+    // // ============ 创建 Core 1 任务 (PRO_CPU) ============
+    // // 优先级 5 (高于 UI)，运行 电压电流采集
+    ESP_LOGI(TAG, "创建 Core 1 (PRO_CPU) 任务: 电压电流采集");
+    xTaskCreatePinnedToCore(
+        Collection ,       //任务函数
+        "Collection" ,         //任务名称
+        8192,                   //栈大小（8kb）
+        NULL,                   //参数：不需要，任务内部使用 g_pure_pursuit_ptr
+        5,                      //优先级（5）
+        NULL,                   //任务句柄
+        1                      //核心：PRO_CPU(Core 1)
+    );
 
     // ============ 主循环运行在 Core 0 (APP_CPU) ============
     ESP_LOGI(TAG, "主循环运行在 Core 0 (APP_CPU): UI 渲染 + 贝塞尔曲线");

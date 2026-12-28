@@ -16,7 +16,7 @@ extern "C"{
 #define INA226_VOLTAGE          0x02                //总线电压寄存器
 #define INA226_CURRENT          0x04                //电流寄存器
 #define INA226_CALIBRATION      0x05                //校准寄存器
-#define R_shunt                 0.1f                //分流电阻
+#define R_shunt                 0.1f                //采样电阻
 #define CURRENT_LSB             0.0001f             //电流分辨率为0.1mA         current_lsb=最大电流/2^15
 #define Cn                      13680/3.7/1000      //电池最大容量Ah
 #define dt                      0.05                //采样时间50ms
@@ -25,9 +25,9 @@ extern "C"{
 class ina226{
 private:
     static i2c_master_dev_handle_t ina226_dev_handle;
-    uint16_t v;                     //电压
-    uint16_t i;                     //电流
-    float soc;                      //电量
+    float i;                                                //电流
+    float v;                                                //电压
+    float soc;                                              //电量
 
 /**
  * @brief 写入数据

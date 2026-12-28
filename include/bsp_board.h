@@ -18,7 +18,6 @@ extern "C" {
 #include "esp_lcd_panel_vendor.h"       //提供各大屏幕厂商驱动支持
 #include "esp_lcd_panel_ops.h"          //提供对液晶屏的标准操作API
 #include "esp_lcd_touch_ft5x06.h"       //ESP-IDF 框架中用于驱动 FT5x06 系列电容触摸芯片 的官方驱动头文件（FT6336兼容 FT5x06）
-#include "esp_lcd_ili9341.h"            //ESP-IDF 框架中用于驱动 ili9341屏幕驱动 的官方驱动头文件
 #include <time.h>                       //C 标准时间库，提供 time()、clock()、struct tm 等基础时间函数
 #include <sys/time.h>                   //POSIX 扩展时间库，提供 gettimeofday()、settimeofday()、struct timeval（含秒+微秒的高精度时间）
 #include "freertos/event_groups.h"      //FreeRTOS 事件组，用于任务间同步。一个 32 位标志位集合，多个任务可以设置/等待不同比特位，实现复杂的状态通知（如"WiFi 已连接" + "SNTP 已同步"同时满足后才继续）
@@ -74,7 +73,7 @@ void touchpad_read(lv_indev_drv_t *indev_drv, lv_indev_data_t *data);
 /**
  * @brief 初始化 ili9341 屏幕硬件并注册到 LVGL
  */
-void bsp_lcd_ili9341_init(void);
+void bsp_lcd_st7789_init(void);
 
 /**
  * @brief 初始化 FT6336 屏幕硬件并注册到 LVGL

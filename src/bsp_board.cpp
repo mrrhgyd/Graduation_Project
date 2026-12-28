@@ -64,7 +64,7 @@ void touchpad_read(lv_indev_drv_t *indev_drv, lv_indev_data_t *data)
 
 
 //初始化 ili9341 屏幕硬件并注册到 LVGL
-void bsp_lcd_ili9341_init(void)
+void bsp_lcd_st7789_init(void)
 {
     //配置物理SPI总线参数
     spi_bus_config_t buscfg = {};
@@ -94,9 +94,12 @@ void bsp_lcd_ili9341_init(void)
     //实例化ST7789厂商内置寄存器代码控制器
     esp_lcd_panel_dev_config_t panel_config={};
     panel_config.reset_gpio_num=(gpio_num_t)LCD_PIN_NUM_RST;
-    panel_config.rgb_ele_order=LCD_RGB_ELEMENT_ORDER_BGR;               //定义基本颜色空间为RGB
+    panel_config.rgb_ele_order=LCD_RGB_ELEMENT_ORDER_RGB;               //定义基本颜色空间为RGB
     panel_config.bits_per_pixel =16;                                    //设定每个像素占用16位颜色深度
-    esp_lcd_new_panel_ili9341(io_handle,&panel_config,&panel_handle);   //初始化 ST7789 LCD 驱动芯片。该函数负责创建 LCD 面板句柄，配置色彩格式、复位引脚及初始化序列，是驱动屏幕显示的核心步骤。
+    panel_config.data_endian=LCD_RGB_DATA_ENDIAN_BIG;                //SP32 上 LVGL 的 RGB565 缓冲区通常以小端字节顺序存放。这里设置 ST7789 按小端数据解释。如果你启用了 LV_COLOR_16_SWAP，需要重新核对此设置。
+    panel_config.flags.reset_active_high=false;                         //复位默认低电平有效
+    panel_config.vendor_config=NULL;                                    //没有额外的厂商配置
+    esp_lcd_new_panel_st7789(io_handle,&panel_config,&panel_handle);   //初始化 ST7789 LCD 驱动芯片。该函数负责创建 LCD 面板句柄，配置色彩格式、复位引脚及初始化序列，是驱动屏幕显示的核心步骤。
 
     //驱动开机四部曲
     esp_lcd_panel_reset(panel_handle);                  //物理拉低复位引脚
@@ -104,7 +107,7 @@ void bsp_lcd_ili9341_init(void)
     esp_lcd_panel_invert_color(panel_handle,true);      //必须ST7789属于常黑屏幕，必须反色才能正常看
     esp_lcd_panel_disp_on_off(panel_handle,true);       //强行解除休眠，唤醒显示
 
-    esp_lcd_panel_mirror(panel_handle,true,false);      //镜像翻转
+    // esp_lcd_panel_mirror(panel_handle,true,false);      //镜像翻转
     //接管背光引脚
     gpio_set_direction((gpio_num_t)LCD_PIN_NUM_BLK,GPIO_MODE_OUTPUT);   //配置GPIO8为输出模式
     gpio_set_level((gpio_num_t)LCD_PIN_NUM_BLK,1);                       //输出高电平，点亮背光
