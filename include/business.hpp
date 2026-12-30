@@ -22,12 +22,44 @@ extern "C"{
 #define dt                      0.05                //采样时间50ms
 
 
+struct EMA{
+    float value=0.0f;           //滤波值
+    bool initialized=false;     //标记滤波器是否已经接收过有效采样
+
+/**
+ * @brief EMA滤波器  公式：Yn=aXn+(1-a)Y(n-1)  Xn:本次采样值   Yn:滤波结果 a：滤波系数
+ * @param input 读取到的原始采样值
+ * @param alpha 滤波系数
+ * @return 返回滤波值
+ */
+    float update(float input,float alpha){
+        if(!initialized){
+            value=input;
+            initialized=true;
+        }                                               //第一次直接用采样值初始化，防止从0开始
+        else value+=alpha*(input-value);
+        return value;
+    }
+    
+/**
+ * @brief 重置滤波器
+ */
+    void reset(){
+        value=0.0f;
+        initialized=false;
+    }
+};
+
 class ina226{
 private:
     static i2c_master_dev_handle_t ina226_dev_handle;
-    float i;                                                //电流
-    float v;                                                //电压
-    float soc;                                              //电量
+    float i=0.0f;                                                //电流
+    float v=0.0f;                                                //电压
+    float soc=0.0f;                                              //电量
+    EMA vlotage_filler;                                     //电压滤波
+    EMA current_filler;                                     //电流滤波
+
+    int64_t last_sample_us=0;                               //上一次有效采样时间 单位：us
 
 /**
  * @brief 写入数据
@@ -59,14 +91,15 @@ private:
 
 /**
  * @brief 获取电压
- * @param 
+ * @return 返回读取成功与否
  */
-    void VoltageGet();
+    bool VoltageGet();
 
 /**
  * @brief 获取电流
+ * @return 返回读取成功与否
  */
-    void CurrentGet();
+    bool CurrentGet();
 
     ina226()=default;
     ~ina226()=default;
@@ -83,13 +116,13 @@ public:
 /**
  * @brief 初始化INA226电压电流采集模块
  */
-void bsp_ina226_init(void);
+    esp_err_t bsp_ina226_init(void);
 
 /**
  * @brief 电量估算-库伦积分法
- * @param
+ * @param elapsed_s 
  */
-    void EstimateCoulomb();
+    void EstimateCoulomb(float elapsed_s);
 
 /**
  * @brief 电量估算-电压特性法
@@ -107,6 +140,11 @@ void bsp_ina226_init(void);
  * @brief 电压电流采集任务
  */
     void CollectionTask(void);
+
+/**
+ * @brief 更新LVGL组件
+ */
+    void UpdateComponent(void);
 };
 
 

@@ -89,6 +89,7 @@ void bsp_update_time(void)
         {
             lv_timer_handler();
             
+            ina226::GetInstance().UpdateComponent();
             bsp_update_time();
             bsp_screen_dormancy();
             vTaskDelay(pdMS_TO_TICKS(10));//强行释放cpu 10ms，防止看门狗咬人
@@ -177,7 +178,8 @@ extern "C" void app_main(void)
     bsp_lcd_st7789_init();
     bsp_touch_ft6336_init();
     bsp_wifi_sntp_init();
-    ina226::GetInstance().bsp_ina226_init();
+    ESP_ERROR_CHECK(ina226::GetInstance().bsp_ina226_init());
+    
 
     //显示缓冲区设置
     static lv_disp_draw_buf_t disp_buf;

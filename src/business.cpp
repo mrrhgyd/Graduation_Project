@@ -1,5 +1,6 @@
 #include "business.hpp"
 #include "screens.h"
+#include "esp_timer.h"
 
 i2c_master_dev_handle_t ina226::ina226_dev_handle=NULL;
 
@@ -29,7 +30,7 @@ ina226& ina226::GetInstance(){
     return instance;
 }
 
-void ina226::bsp_ina226_init(void){
+esp_err_t ina226::bsp_ina226_init(void){
     i2c_master_bus_handle_t i2c_bus_handle=NULL;
 
     ESP_ERROR_CHECK( i2c_master_get_bus_handle(I2C_NUM_0,&i2c_bus_handle) );
@@ -43,48 +44,69 @@ void ina226::bsp_ina226_init(void){
     esp_err_t ret=i2c_master_bus_add_device(i2c_bus_handle,&i2c_dev_conf,&ina226_dev_handle);
     if(ret!=ESP_OK){
         printf("[I2C_ina226 ERROR] I2C dev add failtur! failure: %s\n", esp_err_to_name(ret));
-        return;
+        return ret;
     }
     else printf("[I2C_ina226 ok] I2C dev add success!\n");
-    esp_err_t cfg_ret= ina226_config();
-    esp_err_t cal_ret = ina226_calibration();
-    if(cal_ret!=ESP_OK||cfg_ret!=ESP_OK){
-        printf("[I2C_ina226 ERROR] config/calibration fail! cfg:%s cal:%s\n",esp_err_to_name(cfg_ret), esp_err_to_name(cal_ret));
+    ret= ina226_config();
+    if(ret!=ESP_OK){
+        printf("INA226 cfg fail:%s\n",esp_err_to_name(ret));
+        return ret;
     }
-    else printf("cfg and cal ok\n");
-    // VoltapgeGet();
-    // CurrentGet();
+    ret = ina226_calibration();
+    if(ret!=ESP_OK){
+        printf("INA226 cal fail:%s\n",esp_err_to_name(ret));
+        return ret;
+    }
+    printf("cfg and cal ok\n");
+
+    bool voltage_ok=VoltageGet();
+    bool current_ok=CurrentGet();
+    if(voltage_ok&&current_ok)last_sample_us=esp_timer_get_time();
+    else {
+        //首次读取失败，后续采集任务继续尝试
+        last_sample_us=0;
+        printf("INA226 init falide\n");
+    }
+
+    return ESP_OK;
     // EstimateTrait();
 }
 
-void ina226::VoltageGet(){
-    uint16_t v_cur;
-    if(ina226_read(INA226_VOLTAGE,&v_cur)!=ESP_OK)return;
-    v=(float)v_cur*0.00125;
-    printf("v=%.2f\n",v);
-    lv_label_set_text_fmt(objects.voltage,"voltage:%.2f",v);
+bool ina226::VoltageGet(){
+    uint16_t v_cur=0;
+    esp_err_t ret=ina226_read(INA226_VOLTAGE,&v_cur);
+    if(ret!=ESP_OK){
+        printf("INA226 Voltage read fail:%s\n",esp_err_to_name(ret));
+        return false;
+    }
+    float v_raw=(float)v_cur*0.00125;           //原始电压
+    v=vlotage_filler.update(v_raw,0.15f);       //滤波后的电压
+    return true;
 }
 
-void ina226::CurrentGet(){
-    uint16_t i_cur;
-    if(ina226_read(INA226_CURRENT,&i_cur)!=ESP_OK)return;
-    i=(float)( (int16_t)i_cur*CURRENT_LSB );
-    printf("i=%.2f\n",i);
-    lv_label_set_text_fmt(objects.amp,"amp:%.2f",i);
+bool ina226::CurrentGet(){
+    uint16_t i_cur=0;
+    esp_err_t ret=ina226_read(INA226_CURRENT,&i_cur);
+    if(ret!=ESP_OK){
+        printf("INA226 current read fail:%s\n",esp_err_to_name(ret));
+        return false;
+    }
+    float i_raw=(float)( (int16_t)i_cur*CURRENT_LSB );
+    i=current_filler.update(i_raw,0.30f);
+    return true;
 }
 
-void ina226::EstimateCoulomb(){
-    if(i>0.001f)soc=soc-( i*dt /(Cn*3600));                  //放电
-    else if(i<-0.001f)soc=soc-( 0.995*i*dt /(Cn*3600));      //充电
-    else EstimateTrait();
-    lv_label_set_text_fmt(objects.voltage_percentage,"%.0f%",soc*100);
-    lv_arc_set_value(objects.battery_curve,soc*100);
+void ina226::EstimateCoulomb(float elapsed_s){
+    if(i>0.001f)soc-=( i*elapsed_s /(Cn*3600));                  //放电
+    else if(i<-0.001f)soc-=( 0.995*i*elapsed_s /(Cn*3600));      //充电
+
+    //电流处于死区，不积分
+    if(soc>1.0f)soc=1.0f;
+    else if(soc<0.0f)soc=0.0f;
 }
 
 void ina226::EstimateTrait(){
     soc=v/3.7;
-    lv_label_set_text_fmt(objects.voltage_percentage,"%.0f",soc*100);
-    lv_arc_set_value(objects.battery_curve,soc*100);
 }
 
 void ina226::Alarm(){
@@ -92,11 +114,30 @@ void ina226::Alarm(){
 }
 
 void ina226::CollectionTask(){
-    VoltageGet();
-    CurrentGet();
-    EstimateCoulomb();
+    bool voltage_ok=VoltageGet();
+    bool current_ok=CurrentGet();
+
+    if(!voltage_ok||!current_ok)return;
+
+    int64_t now_us=esp_timer_get_time();
+
+    if(last_sample_us==0){
+        last_sample_us=now_us;
+        return;
+    }
+
+    float elapsed_s=(float)(now_us-last_sample_us)/1000000.0f;
+    last_sample_us=now_us;
+    EstimateCoulomb(elapsed_s);
+    // else EstimateTrait();
 }
 
+void ina226::UpdateComponent(){
+    lv_label_set_text_fmt(objects.voltage,"voltage:%.2f",v);
+    lv_label_set_text_fmt(objects.amp,"amp:%.2f",i);
+    lv_label_set_text_fmt(objects.voltage_percentage,"%.0f%%",soc*100);
+    lv_arc_set_value(objects.battery_curve,soc*100);
+}
 
 
 
